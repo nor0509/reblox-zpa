@@ -14,7 +14,7 @@ from sklearn.preprocessing import MultiLabelBinarizer, StandardScaler
 logger = logging.getLogger(__name__)
 
 RANDOM_STATE = 42
-DEFAULT_INPUT = Path("data/raw/games_silver.parquet")
+DEFAULT_INPUT = Path("data/processed/games_silver.parquet")
 DEFAULT_OUTPUT = Path("data/processed/features_ml.parquet")
 NUMERICAL_FEATURES = ("log_price_usd", "platforms_count", "game_age_days")
 LIST_FEATURES = ("genres_list", "categories_list")

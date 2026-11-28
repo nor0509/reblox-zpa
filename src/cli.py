@@ -161,7 +161,7 @@ def preprocess(
     from src.preprocessing import build_features
 
     settings = get_settings()
-    src_path = input_file or (Path("data/raw") / "games_silver.parquet")
+    src_path = input_file or (settings.processed_data_dir / "games_silver.parquet")
     dst_path = output_file or (settings.processed_data_dir / "features_ml.parquet")
     try:
         stats = build_features(src_path, dst_path, top_n=top_n)
@@ -171,6 +171,46 @@ def preprocess(
     console.print(
         f"[bold green]Wygenerowano cechy ML ({dst_path}):[/bold green] "
         f"{stats['rows']} wierszy, train: {stats['train_rows']}, test: {stats['test_rows']}"
+    )
+
+
+@app.command(name="model")
+def model(
+    input_file: Annotated[
+        Path | None,
+        typer.Option("--input", "-i", help="Ścieżka do pliku features_ml.parquet."),
+    ] = None,
+    output_dir: Annotated[
+        Path | None,
+        typer.Option("--output-dir", "-o", help="Katalog na wyniki modeli i raporty."),
+    ] = None,
+    top_n: int = typer.Option(10, "--top-n", min=1, help="Liczba gatunków/kategorii kodowanych osobno."),
+    min_cluster_size: int = typer.Option(
+        50,
+        "--min-cluster-size",
+        min=2,
+        help="Minimalny rozmiar klastra HDBSCAN.",
+    ),
+) -> None:
+    """Krok 7: Grupuje gry, testuje hipotezy i trenuje modele bez leakage."""
+    from src.modeling import run_modeling
+
+    settings = get_settings()
+    src_path = input_file or (settings.processed_data_dir / "features_ml.parquet")
+    dst_path = output_dir or (Path("reports") / "modeling")
+    try:
+        stats = run_modeling(
+            src_path,
+            dst_path,
+            top_n=top_n,
+            min_cluster_size=min_cluster_size,
+        )
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[bold red]Błąd:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"[bold green]Modelowanie zakończone:[/bold green] {stats['rows']} gier, "
+        f"{stats['clusters']} klastrów. Raport: {stats['metrics_file']}"
     )
 
 
