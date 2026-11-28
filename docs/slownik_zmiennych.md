@@ -10,6 +10,7 @@ Dokumentacja zmiennych projektu **SteamNicheFinder**. Dane podzielono na warstw�
    - [B. Metryki czasu, jakości i ekonomiczne](#b-metryki-czasu-jakości-i-ekonomiczne)
    - [C. Transformacje pod ML i flagi binarne](#c-transformacje-pod-ml-i-flagi-binarne)
    - [D. Zmienne celu](#d-zmienne-celu)
+   - [E. Cechy przygotowane do modelowania](#e-cechy-przygotowane-do-modelowania)
 3. [Metodologia i przypisy](#3-metodologia-i-przypisy)
 
 ---
@@ -126,6 +127,14 @@ Kolumny `type`, `coming_soon` oraz `owners_range` zostały usunięte, a `genres`
 - **`target_is_hidden_gem`** (`BOOLEAN`) — ukryta perełka: `is_indie = TRUE`, `has_metacritic = FALSE`, `wilson_score >= 0.85` oraz `reviews_per_day >= 1.0`.
 - **`target_is_evergreen`** (`BOOLEAN`) — długofalowe zaangażowanie: `game_age_days > 365` oraz `ccu >= 50`.
 
+### E. Cechy przygotowane do modelowania
+
+Poniższe kolumny powstają w `features_ml.parquet` po podziale danych na train/test; nie są częścią bazowego pliku `games_silver.parquet`.
+
+- **`price_tier`** (`VARCHAR`) — przedział ceny początkowej: `Free` dla ceny `0`, `<$10` dla ceny większej od `0` i mniejszej niż `10`, `$10-$30` dla ceny od `10` do `30` włącznie, `>$30` dla ceny powyżej `30`; `Unknown` przy braku ceny.
+- **`is_pure_singleplayer`** (`BOOLEAN`) — gra jest single-player i nie jest multiplayer: `is_singleplayer = TRUE AND is_multiplayer = FALSE`.
+- **`genre_combo_yearly_supply`** (`DOUBLE`) — średnia liczba gier z tą samą kombinacją gatunków w jednym roku premiery. Najpierw w zbiorze train liczone są gry dla każdej kombinacji gatunków i roku, a następnie uśredniane roczne liczebności tej kombinacji. Wartość z train jest mapowana na train i test; dla kombinacji nieobecnej w train stosowana jest globalna średnia rocznych liczebności z train. Zmienna służy analizie opisowej podaży, nie jest predyktorem używanym przez modele LightGBM.
+
 ### Przykładowe rekordy
 
 | Kolumna | The Witcher 3 (292030) | Intruder (518150) | Lethal Company (1966720) |
@@ -192,6 +201,14 @@ Kolumny `type`, `coming_soon` oraz `owners_range` zostały usunięte, a `genres`
 ---
 
 ## 3. Metodologia i przypisy
+
+### Etykieta `relative_hit` używana w klasyfikacji
+
+`relative_hit` jest wyliczana na potrzeby modelowania, a nie zapisywana jako kolumna Silver. Bazuje na `reviews_per_day`, czyli tempie **wszystkich** recenzji (`positive_reviews + negative_reviews`) podzielonym przez wiek gry. Gra jest oznaczana jako względny hit, jeśli jej tempo osiąga co najmniej 90. percentyl w trzyletnim przedziale czasowym premier. Próg wyznacza się na train; dla przedziału czasowego z mniej niż 20 grami używa się globalnego progu z train. W CV progi są ponownie dopasowywane wyłącznie na części treningowej danego foldu.
+
+Etykieta mierzy względną popularność/uwagę mierzoną recenzjami, nie pozytywny odbiór, przychód ani długoterminową aktywność. `target_is_evergreen` pozostaje odrębną zmienną Silver (`game_age_days > 365` i `ccu >= 50`); w obecnym pipeline służy do stratyfikacji podziału danych, a nie jako cel klasyfikacji LightGBM.
+
+[Analiza opisowa evergreenów](../notebooks/modeling_results.ipynb) obejmuje gry testowe starsze niż rok i oznacza evergreen jako `ccu >= 50` w aktualnym snapshotcie. Gry młodsze niż rok są pomijane, a nie traktowane jako nie-evergreen.
 
 ### [1] Przedział ufności Wilsona (`wilson_score`)
 
