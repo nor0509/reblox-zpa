@@ -145,6 +145,35 @@ def transform(
     )
 
 
+@app.command()
+def preprocess(
+    input_file: Annotated[
+        Path | None,
+        typer.Option("--input", "-i", help="Ścieżka do pliku games_silver.parquet."),
+    ] = None,
+    output_file: Annotated[
+        Path | None,
+        typer.Option("--output", "-o", help="Ścieżka docelowa dla features_ml.parquet."),
+    ] = None,
+    top_n: int = typer.Option(10, "--top-n", min=1, help="Liczba najczęstszych etykiet listowych."),
+) -> None:
+    """Krok 6: Buduje cechy ML z podziałem train/test bez data leakage."""
+    from src.preprocessing import build_features
+
+    settings = get_settings()
+    src_path = input_file or (Path("data/raw") / "games_silver.parquet")
+    dst_path = output_file or (settings.processed_data_dir / "features_ml.parquet")
+    try:
+        stats = build_features(src_path, dst_path, top_n=top_n)
+    except (FileNotFoundError, ValueError) as exc:
+        console.print(f"[bold red]Błąd:[/bold red] {exc}")
+        raise typer.Exit(code=1) from exc
+    console.print(
+        f"[bold green]Wygenerowano cechy ML ({dst_path}):[/bold green] "
+        f"{stats['rows']} wierszy, train: {stats['train_rows']}, test: {stats['test_rows']}"
+    )
+
+
 @app.command(name="run-all")
 def run_all(
     max_pages: int = typer.Option(
