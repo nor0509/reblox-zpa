@@ -306,6 +306,7 @@ def _record_metrics(
     evaluation: str,
     fold: int | None,
     metrics: dict[str, float | None],
+    trial: int | None = None,
 ) -> None:
     for metric, value in metrics.items():
         records.append(
@@ -314,10 +315,141 @@ def _record_metrics(
                 "model": model,
                 "evaluation": evaluation,
                 "fold": fold,
+                "trial": trial,
                 "metric": metric,
                 "value": value,
             }
         )
+
+
+def _summarize_cv_folds(
+    fold_metrics: list[dict[str, float | None]],
+) -> dict[str, float | None]:
+    if not fold_metrics:
+        raise ValueError("Walidacja krzyżowa nie zwróciła wyników.")
+
+    summary: dict[str, float | None] = {}
+    metric_names = [name for name in fold_metrics[0] if name != "fold"]
+    for metric in metric_names:
+        values = [fold[metric] for fold in fold_metrics if fold.get(metric) is not None]
+        summary[f"{metric}_mean"] = float(np.mean(values)) if values else None
+        summary[f"{metric}_std"] = (
+            float(np.std(values, ddof=1)) if len(values) > 1 else None
+        )
+    return summary
+
+
+def _suggest_lightgbm_params(trial: Any) -> dict[str, int | float]:
+    max_depth = trial.suggest_int("max_depth", 3, 10)
+    return {
+        "n_estimators": trial.suggest_int("n_estimators", 150, 600, step=50),
+        "learning_rate": trial.suggest_float("learning_rate", 0.01, 0.15, log=True),
+        "num_leaves": trial.suggest_int("num_leaves", 8, min(63, 2**max_depth)),
+        "max_depth": max_depth,
+        "min_child_samples": trial.suggest_int("min_child_samples", 10, 100),
+        "subsample": trial.suggest_float("subsample", 0.7, 1.0),
+        "colsample_bytree": trial.suggest_float("colsample_bytree", 0.7, 1.0),
+        "reg_alpha": trial.suggest_float("reg_alpha", 1e-8, 10.0, log=True),
+        "reg_lambda": trial.suggest_float("reg_lambda", 1e-8, 10.0, log=True),
+    }
+
+
+def _record_tuning_trials(
+    records: list[dict[str, Any]],
+    *,
+    model: str,
+    trial_results: dict[int, dict[str, Any]],
+) -> None:
+    for trial_number, result in sorted(trial_results.items()):
+        metrics = dict(result["metrics"])
+        metrics.update(
+            {f"param_{name}": float(value) for name, value in result["params"].items()}
+        )
+        _record_metrics(
+            records,
+            task="hyperparameter_tuning",
+            model=model,
+            evaluation="trial",
+            fold=None,
+            metrics=metrics,
+            trial=trial_number + 1,
+        )
+
+
+def _tune_lightgbm_classifier(
+    X: pd.DataFrame,
+    rates: pd.Series,
+    years: pd.Series,
+    *,
+    top_n: int,
+    random_state: int,
+    n_trials: int,
+) -> tuple[dict[str, Any], dict[int, dict[str, Any]], int]:
+    import optuna
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    trial_results: dict[int, dict[str, Any]] = {}
+
+    def objective(trial: Any) -> float:
+        params = _suggest_lightgbm_params(trial)
+        folds = _cross_validate_classifier(
+            X,
+            rates,
+            years,
+            top_n=top_n,
+            random_state=random_state,
+            model_params=params,
+        )
+        summary = _summarize_cv_folds(folds)
+        score = summary["auc_roc_mean"]
+        if score is None:
+            raise ValueError("Nie można obliczyć AUC dla wyników CV klasyfikatora.")
+        trial_results[trial.number] = {"params": params, "metrics": summary}
+        return score
+
+    study = optuna.create_study(
+        direction="maximize",
+        sampler=optuna.samplers.TPESampler(seed=random_state),
+    )
+    study.optimize(objective, n_trials=n_trials)
+    return study.best_params, trial_results, study.best_trial.number
+
+
+def _tune_lightgbm_regressor(
+    X: pd.DataFrame,
+    target_log: np.ndarray,
+    *,
+    top_n: int,
+    random_state: int,
+    n_trials: int,
+) -> tuple[dict[str, Any], dict[int, dict[str, Any]], int]:
+    import optuna
+
+    optuna.logging.set_verbosity(optuna.logging.WARNING)
+    trial_results: dict[int, dict[str, Any]] = {}
+
+    def objective(trial: Any) -> float:
+        params = _suggest_lightgbm_params(trial)
+        folds = _cross_validate_regressor(
+            X,
+            target_log,
+            top_n=top_n,
+            random_state=random_state,
+            model_params=params,
+        )
+        summary = _summarize_cv_folds(folds)
+        score = summary["rmse_log_owner_rate_mean"]
+        if score is None:
+            raise ValueError("Nie można obliczyć RMSE log dla wyników CV regresora.")
+        trial_results[trial.number] = {"params": params, "metrics": summary}
+        return score
+
+    study = optuna.create_study(
+        direction="minimize",
+        sampler=optuna.samplers.TPESampler(seed=random_state),
+    )
+    study.optimize(objective, n_trials=n_trials)
+    return study.best_params, trial_results, study.best_trial.number
 
 
 def _cross_validate_classifier(
@@ -327,6 +459,7 @@ def _cross_validate_classifier(
     *,
     top_n: int,
     random_state: int,
+    model_params: dict[str, Any] | None = None,
 ) -> list[dict[str, float | None]]:
     from lightgbm import LGBMClassifier
     from sklearn.model_selection import KFold
@@ -374,18 +507,26 @@ def _cross_validate_classifier(
         validation_matrix = encoder.transform(fold_validation)
         positives = int(y_train.sum())
         negatives = int(len(y_train) - positives)
-        model = LGBMClassifier(
-            n_estimators=300,
-            learning_rate=0.05,
-            num_leaves=31,
-            max_depth=-1,
-            scale_pos_weight=negatives / max(positives, 1),
-            random_state=random_state,
-            n_jobs=1,
-            verbosity=-1,
-            deterministic=True,
-            force_col_wise=True,
-        )
+        params: dict[str, Any] = {
+            "n_estimators": 300,
+            "learning_rate": 0.05,
+            "num_leaves": 31,
+            "max_depth": -1,
+            "min_child_samples": 20,
+            "subsample": 1.0,
+            "subsample_freq": 1,
+            "colsample_bytree": 1.0,
+            "reg_alpha": 0.0,
+            "reg_lambda": 0.0,
+            "scale_pos_weight": negatives / max(positives, 1),
+            "random_state": random_state,
+            "n_jobs": 1,
+            "verbosity": -1,
+            "deterministic": True,
+            "force_col_wise": True,
+        }
+        params.update(model_params or {})
+        model = LGBMClassifier(**params)
         model.fit(train_matrix, y_train)
         scores = model.predict_proba(validation_matrix)[:, 1]
         metrics, _ = _classification_metrics(
@@ -405,6 +546,7 @@ def _cross_validate_regressor(
     *,
     top_n: int,
     random_state: int,
+    model_params: dict[str, Any] | None = None,
 ) -> list[dict[str, float]]:
     from lightgbm import LGBMRegressor
     from sklearn.model_selection import KFold
@@ -417,17 +559,25 @@ def _cross_validate_regressor(
         encoder = Encoder(top_n=top_n, include_price=True, include_numerical=True)
         train_matrix = encoder.fit_transform(X.iloc[train_idx])
         validation_matrix = encoder.transform(X.iloc[validation_idx])
-        model = LGBMRegressor(
-            n_estimators=300,
-            learning_rate=0.05,
-            num_leaves=31,
-            max_depth=-1,
-            random_state=random_state,
-            n_jobs=1,
-            verbosity=-1,
-            deterministic=True,
-            force_col_wise=True,
-        )
+        params: dict[str, Any] = {
+            "n_estimators": 300,
+            "learning_rate": 0.05,
+            "num_leaves": 31,
+            "max_depth": -1,
+            "min_child_samples": 20,
+            "subsample": 1.0,
+            "subsample_freq": 1,
+            "colsample_bytree": 1.0,
+            "reg_alpha": 0.0,
+            "reg_lambda": 0.0,
+            "random_state": random_state,
+            "n_jobs": 1,
+            "verbosity": -1,
+            "deterministic": True,
+            "force_col_wise": True,
+        }
+        params.update(model_params or {})
+        model = LGBMRegressor(**params)
         model.fit(train_matrix, target_log[train_idx])
         prediction = model.predict(validation_matrix)
         metrics: dict[str, float] = _regression_metrics(
@@ -577,6 +727,7 @@ def run_modeling(
     *,
     top_n: int = 10,
     min_cluster_size: int = 50,
+    tuning_trials: int = 20,
     random_state: int = RANDOM_STATE,
 ) -> dict[str, Any]:
     """Run clustering, anomaly detection, hypothesis profiles, and predictive models."""
@@ -584,6 +735,8 @@ def run_modeling(
         raise ValueError("top_n musi być większe lub równe 1.")
     if min_cluster_size < 2:
         raise ValueError("min_cluster_size musi być większe lub równe 2.")
+    if tuning_trials < 1:
+        raise ValueError("tuning_trials musi być większe lub równe 1.")
     source = Path(input_path)
     destination = Path(output_dir)
     if not source.exists():
@@ -748,6 +901,7 @@ def run_modeling(
             "random_state": float(random_state),
             "top_n_categories": float(top_n),
             "min_cluster_size": float(min_cluster_size),
+            "tuning_trials_per_model": float(tuning_trials),
         },
     )
 
@@ -784,28 +938,45 @@ def run_modeling(
             "confusion_tp": float(logistic_cm[1][1]),
         },
     )
-    classifier_cv = _cross_validate_classifier(
+    classifier_params, classifier_trials, classifier_best_trial = _tune_lightgbm_classifier(
         x_train,
         rate_train,
         year_train,
         top_n=top_n,
         random_state=random_state,
+        n_trials=tuning_trials,
     )
-    classifier_cv_summary: dict[str, dict[str, float | None]] = {}
+    _record_tuning_trials(
+        metrics_rows,
+        model="lightgbm_classifier",
+        trial_results=classifier_trials,
+    )
+    _record_metrics(
+        metrics_rows,
+        task="hyperparameter_tuning",
+        model="lightgbm_classifier",
+        evaluation="best",
+        fold=None,
+        metrics={
+            "best_trial_number": float(classifier_best_trial + 1),
+            "cv_auc_roc_mean": float(
+                classifier_trials[classifier_best_trial]["metrics"]["auc_roc_mean"]
+            ),
+            **{f"param_{name}": float(value) for name, value in classifier_params.items()},
+        },
+    )
+    classifier_cv_summary = classifier_trials[classifier_best_trial]["metrics"]
     for metric in ("auc_roc", "f1"):
-        values = [fold[metric] for fold in classifier_cv if fold[metric] is not None]
-        classifier_cv_summary[metric] = {
-            "mean": float(np.mean(values)) if values else None,
-            "std": float(np.std(values, ddof=1)) if len(values) > 1 else None,
-        }
-    for metric, values in classifier_cv_summary.items():
         _record_metrics(
             metrics_rows,
             task="classification_relative_hit",
             model="lightgbm",
             evaluation="cross_validation_summary",
             fold=None,
-            metrics={f"{metric}_mean": values["mean"], f"{metric}_std": values["std"]},
+            metrics={
+                f"{metric}_mean": classifier_cv_summary[f"{metric}_mean"],
+                f"{metric}_std": classifier_cv_summary[f"{metric}_std"],
+            },
         )
 
     lgbm_classifier_encoder = encoder_type(
@@ -818,16 +989,14 @@ def run_modeling(
     positives = int(y_train.sum())
     negatives = len(y_train) - positives
     lgbm_classifier = LGBMClassifier(
-        n_estimators=300,
-        learning_rate=0.05,
-        num_leaves=31,
-        max_depth=-1,
+        **classifier_params,
         scale_pos_weight=negatives / max(positives, 1),
         random_state=random_state,
         n_jobs=1,
         verbosity=-1,
         deterministic=True,
         force_col_wise=True,
+        subsample_freq=1,
     )
     lgbm_classifier.fit(lgbm_classifier_train, y_train)
     lgbm_classifier_scores = lgbm_classifier.predict_proba(lgbm_classifier_test)[:, 1]
@@ -885,13 +1054,35 @@ def run_modeling(
         fold=None,
         metrics=linear_metrics,
     )
-    regression_cv = _cross_validate_regressor(
+    regressor_params, regressor_trials, regressor_best_trial = _tune_lightgbm_regressor(
         regression_train,
         regression_y_train,
         top_n=top_n,
         random_state=random_state,
+        n_trials=tuning_trials,
     )
-    regression_cv_summary: dict[str, dict[str, float | None]] = {}
+    _record_tuning_trials(
+        metrics_rows,
+        model="lightgbm_regressor",
+        trial_results=regressor_trials,
+    )
+    _record_metrics(
+        metrics_rows,
+        task="hyperparameter_tuning",
+        model="lightgbm_regressor",
+        evaluation="best",
+        fold=None,
+        metrics={
+            "best_trial_number": float(regressor_best_trial + 1),
+            "cv_rmse_log_owner_rate_mean": float(
+                regressor_trials[regressor_best_trial]["metrics"][
+                    "rmse_log_owner_rate_mean"
+                ]
+            ),
+            **{f"param_{name}": float(value) for name, value in regressor_params.items()},
+        },
+    )
+    regression_cv_summary = regressor_trials[regressor_best_trial]["metrics"]
     for metric in (
         "rmse_owner_rate_per_day",
         "mae_owner_rate_per_day",
@@ -900,19 +1091,16 @@ def run_modeling(
         "mae_log_owner_rate",
         "r2_log_owner_rate",
     ):
-        values = [fold[metric] for fold in regression_cv]
-        regression_cv_summary[metric] = {
-            "mean": float(np.mean(values)),
-            "std": float(np.std(values, ddof=1)) if len(values) > 1 else None,
-        }
-    for metric, values in regression_cv_summary.items():
         _record_metrics(
             metrics_rows,
             task="regression_owner_acquisition_rate",
             model="lightgbm",
             evaluation="cross_validation_summary",
             fold=None,
-            metrics={f"{metric}_mean": values["mean"], f"{metric}_std": values["std"]},
+            metrics={
+                f"{metric}_mean": regression_cv_summary[f"{metric}_mean"],
+                f"{metric}_std": regression_cv_summary[f"{metric}_std"],
+            },
         )
 
     lgbm_regressor_encoder = encoder_type(
@@ -923,15 +1111,13 @@ def run_modeling(
     lgbm_regressor_train = lgbm_regressor_encoder.fit_transform(regression_train)
     lgbm_regressor_test = lgbm_regressor_encoder.transform(regression_test)
     lgbm_regressor = LGBMRegressor(
-        n_estimators=300,
-        learning_rate=0.05,
-        num_leaves=31,
-        max_depth=-1,
+        **regressor_params,
         random_state=random_state,
         n_jobs=1,
         verbosity=-1,
         deterministic=True,
         force_col_wise=True,
+        subsample_freq=1,
     )
     lgbm_regressor.fit(lgbm_regressor_train, regression_y_train)
     lgbm_regressor_prediction = lgbm_regressor.predict(lgbm_regressor_test)

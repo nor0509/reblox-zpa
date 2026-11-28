@@ -35,8 +35,14 @@ df_tags = pl.read_parquet("data/processed/tags.parquet")
 python -m src.cli preprocess
 
 # Uruchom clustering, analizę anomalii, modele i raporty:
-python -m src.cli model
+python -m src.cli model --tuning-trials 20
 ```
+
+Optuna wykonuje osobne wyszukiwanie hiperparametrów LightGBM dla klasyfikacji i
+regresji. Wybór odbywa się przez 5-fold CV na zbiorze treningowym; wynik CV może być
+optymistyczny po przeszukaniu wielu konfiguracji, dlatego test jest używany wyłącznie
+do końcowej oceny. Opcja `--tuning-trials` ustawia liczbę prób dla każdego modelu,
+a wyniki wszystkich prób wraz z parametrami trafiają do `model_summary.csv`.
 
 Wyniki są zapisywane w `reports/modeling/`. Do analizy służy notebook
 `notebooks/modeling_results.ipynb`; pipeline zapisuje trzy czytelne pliki:

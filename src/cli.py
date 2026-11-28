@@ -191,8 +191,14 @@ def model(
         min=2,
         help="Minimalny rozmiar klastra HDBSCAN.",
     ),
+    tuning_trials: int = typer.Option(
+        20,
+        "--tuning-trials",
+        min=1,
+        help="Liczba prób Optuny dla każdego modelu LightGBM.",
+    ),
 ) -> None:
-    """Krok 7: Grupuje gry, testuje hipotezy i trenuje modele bez leakage."""
+    """Krok 7: Grupuje gry, optymalizuje modele i trenuje je bez leakage."""
     from src.modeling import run_modeling
 
     settings = get_settings()
@@ -204,6 +210,7 @@ def model(
             dst_path,
             top_n=top_n,
             min_cluster_size=min_cluster_size,
+            tuning_trials=tuning_trials,
         )
     except (FileNotFoundError, ValueError) as exc:
         console.print(f"[bold red]Błąd:[/bold red] {exc}")

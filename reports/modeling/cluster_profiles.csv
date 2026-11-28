@@ -1,5 +1,5 @@
 cluster,games,mean_yearly_supply,median_wilson_score,median_reviews_per_day,median_ccu_per_1k_reviews,median_price_initial_usd,median_estimated_lifetime_revenue_usd,sum_estimated_lifetime_revenue_usd,top_genres,top_categories,indie_share,coop_share,workshop_share,pure_singleplayer_share
--1.0,4973,16.77769856350759,0.7818,0.1674,1.6123,9.99,244754.99999999997,17952431560.0,"Indie, Adventure, Action","Family Sharing, Single-player, Steam Achievements",0.6796702191835914,0.10637442187814197,0.04484214759702393,0.7884576714256988
+-1.0,4975,16.777946619096976,0.7818,0.1674,1.6116,9.99,244754.99999999997,17953078465.0,"Indie, Adventure, Action","Family Sharing, Single-player, Steam Achievements",0.6793969849246231,0.10633165829145728,0.04482412060301508,0.7885427135678392
 0.0,240,3.769470028567539,0.6479999999999999,0.38395,3.1661,0.0,0.0,562727585.0,"Free To Play, Action, Massively Multiplayer","Multi-player, Family Sharing, Online PvP",0.0,0.004166666666666667,0.041666666666666664,0.0
 1.0,121,1.759003630638073,0.5987,0.1256,0.0,0.0,0.0,168554120.0,"Early Access, Action, Indie","Multi-player, Family Sharing, Online PvP",0.6942148760330579,0.0,0.008264462809917356,0.0
 2.0,189,10.589759469901715,0.6905,0.2021,0.0,0.0,0.0,306394095.0,"Indie, Action, Free To Play","Multi-player, Family Sharing, PvP",1.0,0.0,0.07936507936507936,0.0
@@ -21,13 +21,13 @@ cluster,games,mean_yearly_supply,median_wilson_score,median_reviews_per_day,medi
 18.0,64,18.97908524130346,0.7236,0.32020000000000004,1.7808,14.99,734755.0,970879840.0,"Action, Adventure, Casual","Multi-player, Co-op, Single-player",0.0,1.0,0.046875,0.0
 19.0,238,13.723337446225772,0.7767999999999999,1.61145,5.32935,24.99,4198950.0,6788256580.0,"Action, Adventure, RPG","Multi-player, Co-op, Single-player",0.0,1.0,0.06722689075630252,0.0
 20.0,106,22.341827619826482,0.7685500000000001,0.0914,0.0,4.99,122254.99999999999,182154140.0,"Action, Indie, Casual","Family Sharing, Single-player, Steam Achievements",0.4716981132075472,0.009433962264150943,0.0,0.9716981132075472
-21.0,73,15.46973255055447,0.7497,0.0562,2.4667,7.99,244754.99999999997,28279405.0,"Adventure, Casual, Simulation","Family Sharing, Single-player, Captions available",0.0,0.0,0.0,0.9863013698630136
+21.0,72,15.383420356446672,0.7548,0.0556,2.47405,8.49,244754.99999999997,27912430.0,"Adventure, Casual, Simulation","Family Sharing, Single-player, Captions available",0.0,0.0,0.0,0.9861111111111112
 22.0,91,19.70690737833595,0.7714,0.1293,0.0,6.99,220255.0,34409480.0,"Indie, Action, RPG","Family Sharing, Single-player, Steam Cloud",1.0,0.0,0.0,0.989010989010989
 23.0,78,36.29940828402367,0.7888999999999999,0.1279,0.0,3.99,127592.49999999997,29162700.0,"Indie, Adventure, Casual","Single-player, Steam Trading Cards, Family Sharing",1.0,0.0,0.0,1.0
 24.0,70,2.513715728715729,0.733,0.185,0.29105000000000003,14.99,244754.99999999997,122162809.99999999,"Indie, Early Access, Action","Single-player, Family Sharing, Partial Controller Support",1.0,0.0,0.11428571428571428,1.0
 25.0,261,2.007417073757665,0.6925,0.1742,2.1505,11.99,156975.0,331355360.0,"Early Access, Indie, Simulation","Single-player, Family Sharing, Steam Achievements",0.9885057471264368,0.0038314176245210726,0.13409961685823754,1.0
 26.0,907,21.887157079174692,0.8638,0.4936,6.5466,14.99,367255.0,2249829225.0,"Indie, Adventure, Action","DualShock Controller Support, DualSense Controller Support, Single-player",0.9900771775082691,0.0011025358324145535,0.07497243660418963,0.9977949283351709
-27.0,86,10.915959397599545,0.86345,0.20155,4.51335,19.99,253452.49999999997,66576685.0,"Casual, Adventure, Strategy","Single-player, Family Sharing, Steam Achievements",0.0,0.0,0.0,1.0
+27.0,85,10.890202882772542,0.8642,0.1992,4.5524,19.99,244929.99999999997,66296755.0,"Casual, Adventure, Strategy","Single-player, Family Sharing, Steam Achievements",0.0,0.0,0.0,1.0
 28.0,1543,9.329464133376478,0.7913,0.1567,4.3103,8.99,261974.99999999997,3010460320.0,"Casual, Adventure, Simulation","Single-player, Family Sharing, Steam Achievements",0.0,0.0006480881399870382,0.056383668178872325,0.9954633830200907
 29.0,387,11.869179040867603,0.8543,0.9895,10.8108,24.99,1311974.9999999998,11144976325.0,"Action, Adventure, RPG","DualShock Controller Support, DualSense Controller Support, Single-player",0.0,0.0,0.03875968992248062,1.0
 30.0,650,13.804409556883288,0.8203,0.4568,3.9747000000000003,19.99,1049474.9999999998,5057018715.0,"Adventure, Action, RPG","Single-player, Family Sharing, Full controller support",0.0,0.0,0.016923076923076923,1.0
